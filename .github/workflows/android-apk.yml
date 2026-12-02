@@ -34,19 +34,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ ! -d "$ANDROID_HOME/cmdline-tools" ]]; then
-            echo "::error::Android command-line tools were not found"
-            exit 1
-          fi
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 
-          if [[ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]]; then
-            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          else
+          if [[ ! -x "$SDKMANAGER" ]]; then
             SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           fi
 
           if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
-            echo "::error::Could not find an executable sdkmanager"
+            echo "::error::Could not find sdkmanager"
             exit 1
           fi
 
@@ -55,11 +50,11 @@ jobs:
 
           set +o pipefail
           yes | "$SDKMANAGER" --licenses
-          SDKMANAGER_STATUS="${PIPESTATUS[1]}"
+          STATUS="${PIPESTATUS[1]}"
           set -o pipefail
 
-          if [[ "$SDKMANAGER_STATUS" -ne 0 ]]; then
-            exit "$SDKMANAGER_STATUS"
+          if [[ "$STATUS" -ne 0 ]]; then
+            exit "$STATUS"
           fi
 
           "$SDKMANAGER" --install \
@@ -67,7 +62,7 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Prepare project
+      - name: Extract project ZIP
         shell: bash
         run: |
           set -euo pipefail
@@ -76,46 +71,58 @@ jobs:
             unzip -oq "SpikePilot_V1_Android_Java.zip" -d .
           fi
 
-          if [[ ! -f "SpikePilot/settings.gradle" && ! -f "SpikePilot/settings.gradle.kts" ]]; then
-            echo "::error::Could not find SpikePilot Gradle settings file"
-            echo "Expected SpikePilot/settings.gradle or settings.gradle.kts"
+          if [[ ! -d "SpikePilot" ]]; then
+            echo "::error::SpikePilot directory not found"
+            find . -maxdepth 3 -type f | head -100
             exit 1
           fi
 
-          if [[ ! -f "SpikePilot/app/build.gradle" && ! -f "SpikePilot/app/build.gradle.kts" ]]; then
-            echo "::error::Could not find the app module Gradle file"
-            exit 1
-          fi
-
-          echo "SpikePilot Android project found."
-
-      - name: Configure Deriv symbol mapping
-        working-directory: SpikePilot
+      - name: Inspect project structure
         shell: bash
         run: |
           set -euo pipefail
 
-          echo "Deriv symbol identifiers must be used for API market-data requests."
-          echo "Display names are for the SpikePilot interface."
-          echo "MT5 broker symbols must be mapped separately."
+          echo "Project files:"
+          find SpikePilot -maxdepth 3 -type f | sort
+
+          if [[ ! -f "SpikePilot/settings.gradle" && ! -f "SpikePilot/settings.gradle.kts" ]]; then
+            echo "::error::Missing settings.gradle"
+            exit 1
+          fi
+
+          if [[ ! -f "SpikePilot/build.gradle" && ! -f "SpikePilot/build.gradle.kts" ]]; then
+            echo "::error::Missing root build.gradle"
+            exit 1
+          fi
+
+          if [[ ! -f "SpikePilot/app/build.gradle" && ! -f "SpikePilot/app/build.gradle.kts" ]]; then
+            echo "::error::Missing app/build.gradle"
+            exit 1
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
+      - name: Generate Gradle wrapper if missing
         working-directory: SpikePilot
         shell: bash
         run: |
           set -euo pipefail
 
-          if [[ -f "gradlew" ]]; then
-            chmod +x gradlew
-            ./gradlew --no-daemon --stacktrace assembleDebug
-          else
-            gradle --no-daemon --stacktrace assembleDebug
+          if [[ ! -f "gradlew" ]]; then
+            gradle wrapper --gradle-version 8.9
           fi
+
+          chmod +x gradlew
+
+      - name: Build debug APK
+        working-directory: SpikePilot
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace assembleDebug
 
       - name: Verify APK
         shell: bash
@@ -130,7 +137,6 @@ jobs:
           fi
 
           ls -lh "$APK"
-          echo "APK build verified."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
