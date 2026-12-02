@@ -13,6 +13,10 @@ jobs:
   build-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -23,31 +27,81 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform and build tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Install Gradle 8.9
+      - name: Install Android SDK packages
+        shell: bash
         run: |
-          curl -L --fail --retry 3 https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
-          unzip -q /tmp/gradle.zip -d /tmp
-          echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
 
-      - name: Prepare project
-        run: |
-          if [ -f "SpikePilot_V1_Android_JAVA.zip" ]; then
-            unzip -q "SpikePilot_V1_Android_JAVA.zip" -d .
-          fi
-          if [ ! -f "SpikePilot/app/build.gradle" ]; then
-            echo "Could not find SpikePilot/app/build.gradle. Upload the project ZIP to the repository root."
+          if [[ ! -d "$ANDROID_HOME/cmdline-tools" ]]; then
+            echo "::error::Android command-line tools were not found at $ANDROID_HOME/cmdline-tools"
             exit 1
           fi
 
+          if [[ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          fi
+
+          if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
+            echo "::error::Could not find an executable sdkmanager"
+            exit 1
+          fi
+
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+          # Preserve sdkmanager's exit status while allowing `yes` to close its pipe.
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses
+          SDKMANAGER_STATUS="${PIPESTATUS[1]}"
+          set -o pipefail
+          if [[ "$SDKMANAGER_STATUS" -ne 0 ]]; then
+            exit "$SDKMANAGER_STATUS"
+          fi
+
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Prepare project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -f "SpikePilot_V1_Android_Java.zip" ]]; then
+            unzip -oq "SpikePilot_V1_Android_Java.zip" -d .
+          fi
+
+          if [[ ! -f "SpikePilot/settings.gradle" && ! -f "SpikePilot/settings.gradle.kts" ]]; then
+            echo "::error::Could not find SpikePilot/settings.gradle or settings.gradle.kts"
+            echo "Ensure the project is in the SpikePilot directory or upload SpikePilot_V1_Android_Java.zip to the repository root."
+            exit 1
+          fi
+
+          if [[ ! -f "SpikePilot/app/build.gradle" && ! -f "SpikePilot/app/build.gradle.kts" ]]; then
+            echo "::error::Could not find the app module's build.gradle or build.gradle.kts"
+            exit 1
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
       - name: Build debug APK
         working-directory: SpikePilot
-        run: gradle --no-daemon --stacktrace assembleDebug
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -f "gradlew" ]]; then
+            chmod +x gradlew
+            ./gradlew --no-daemon --stacktrace assembleDebug
+          else
+            gradle --no-daemon --stacktrace assembleDebug
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
