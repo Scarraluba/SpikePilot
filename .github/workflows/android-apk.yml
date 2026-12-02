@@ -37,8 +37,8 @@ jobs:
 
       - name: Prepare project
         run: |
-          if [ -f "SpikePilot_V1_Android_Java.zip" ]; then
-            unzip -q "SpikePilot_V1_Android_Java.zip" -d .
+          if [ -f "SpikePilot_V1_Android_JAVA.zip" ]; then
+            unzip -q "SpikePilot_V1_Android_JAVA.zip" -d .
           fi
           if [ ! -f "SpikePilot/app/build.gradle" ]; then
             echo "Could not find SpikePilot/app/build.gradle. Upload the project ZIP to the repository root."
