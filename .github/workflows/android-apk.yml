@@ -61,7 +61,7 @@ jobs:
           echo "Extracting: $ZIP_FILE"
           mkdir -p extracted-project
           unzip -oq "$ZIP_FILE" -d extracted-project
-          SETTINGS_FILE="$(find extracted-project -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
+          SETTINGS_FILE="$(find extracted-project -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
           if [[ -z "$SETTINGS_FILE" ]]; then
             echo "::error::ZIP does not contain settings.gradle or settings.gradle.kts"
             find extracted-project -maxdepth 5 -type f -print | sort
