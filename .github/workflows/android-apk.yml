@@ -98,10 +98,6 @@ jobs:
           set -euo pipefail
           cat > "$RUNNER_TEMP/spikepilot-dependencies.gradle" <<'GRADLE'
           allprojects {
-              repositories {
-                  google()
-                  mavenCentral()
-              }
               afterEvaluate {
                   if (plugins.hasPlugin("com.android.application")) {
                       dependencies.add("implementation", "androidx.core:core:1.15.0")
