@@ -92,12 +92,30 @@ jobs:
           fi
           chmod +x gradlew
 
+      - name: Add AndroidX Core dependency for connector
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/spikepilot-dependencies.gradle" <<'GRADLE'
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+              afterEvaluate {
+                  if (plugins.hasPlugin("com.android.application")) {
+                      dependencies.add("implementation", "androidx.core:core:1.15.0")
+                  }
+              }
+          }
+          GRADLE
+
       - name: Build debug APK
         shell: bash
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
-          ./gradlew --no-daemon --stacktrace assembleDebug
+          ./gradlew --no-daemon --stacktrace -I "$RUNNER_TEMP/spikepilot-dependencies.gradle" assembleDebug
 
       - name: Verify APK
         id: verify-apk
